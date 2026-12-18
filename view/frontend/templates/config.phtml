@@ -1,0 +1,203 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Hyvä version of Mage2Expert_WebPush::config.phtml. Same opt-in flow as the base module's
+ * subscribe.js / optin-modal.js / firebase-loader.js, as one vanilla script without RequireJS.
+ *
+ * @var \Mage2Expert\WebPush\Block\PushConfig $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ */
+?>
+<?php if ($block->isEnabled()): ?>
+    <div id="mage2expert-webpush-root"
+         class="mage2expert-webpush-hidden"
+         data-webpush-config="<?= $escaper->escapeHtmlAttr($block->getConfigJson()) ?>"></div>
+    <script>
+        (() => {
+            'use strict';
+
+            const root = document.getElementById('mage2expert-webpush-root');
+            if (!root || root.dataset.webpushReady) {
+                return;
+            }
+            root.dataset.webpushReady = '1';
+
+            let config;
+            try {
+                config = JSON.parse(root.dataset.webpushConfig || '{}');
+            } catch (e) {
+                return;
+            }
+
+            const DISMISS_KEY = 'mage2expertWebpushDismissedAt';
+            const DISMISS_DAYS = 7;
+            const SUBSCRIBED_KEY = 'mage2expertWebpushSubscribed';
+            const SDK_BASE = 'https://www.gstatic.com/firebasejs/10.7.1/';
+
+            if (!config.firebase || !config.firebase.apiKey || !config.firebase.projectId) {
+                return;
+            }
+            if (!config.enableForGuests && !config.isLoggedIn) {
+                return;
+            }
+            if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+                return;
+            }
+            if (Notification.permission === 'denied') {
+                return;
+            }
+
+            const dismissedRecently = () => {
+                const ts = localStorage.getItem(DISMISS_KEY);
+                if (!ts) {
+                    return false;
+                }
+                return (Date.now() - parseInt(ts, 10)) / 86400000 < DISMISS_DAYS;
+            };
+            const dismiss = () => localStorage.setItem(DISMISS_KEY, String(Date.now()));
+
+            // Hyvä has no AMD define(), so the Firebase "compat" bundles set window.firebase
+            // when loaded with a plain script tag.
+            let sdkPromise = null;
+            const loadScript = (src) => new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.async = true;
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+            const loadSdk = () => {
+                if (!sdkPromise) {
+                    sdkPromise = loadScript(SDK_BASE + 'firebase-app-compat.js')
+                        .then(() => loadScript(SDK_BASE + 'firebase-messaging-compat.js'));
+                }
+                return sdkPromise;
+            };
+
+            const registerAndSubscribe = () => {
+                Promise.all([
+                    loadSdk(),
+                    navigator.serviceWorker.register(config.serviceWorkerUrl)
+                        .then(() => navigator.serviceWorker.ready)
+                ]).then(([, registration]) => {
+                    if (!firebase.apps || !firebase.apps.length) {
+                        firebase.initializeApp(config.firebase);
+                    }
+                    const messaging = firebase.messaging();
+
+                    // Messages for a focused tab arrive here instead of the service worker.
+                    messaging.onMessage((payload) => {
+                        const notification = payload.notification || {};
+                        registration.showNotification(notification.title || '', {
+                            body: notification.body,
+                            icon: notification.icon,
+                            requireInteraction: true,
+                            data: {
+                                url: (payload.fcmOptions && payload.fcmOptions.link) ||
+                                    (payload.data && payload.data.url) || '/'
+                            }
+                        });
+                    });
+
+                    return messaging.getToken({
+                        vapidKey: config.firebase.vapidKey,
+                        serviceWorkerRegistration: registration
+                    });
+                }).then((token) => {
+                    if (!token) {
+                        return;
+                    }
+                    localStorage.setItem(SUBSCRIBED_KEY, '1');
+
+                    const body = new URLSearchParams();
+                    body.append('token', token);
+                    body.append('form_key', hyva.getFormKey());
+                    body.append('page_url', window.location.href);
+                    fetch(config.subscribeUrl, {
+                        method: 'POST',
+                        headers: {'X-Requested-With': 'XMLHttpRequest'},
+                        body
+                    });
+                }).catch(() => {
+                    // Unsupported browser, blocked by the OS, offline: fail silently.
+                });
+            };
+
+            const showModal = () => {
+                const id = 'mage2expert-webpush-optin-overlay';
+                if (document.getElementById(id)) {
+                    return;
+                }
+                const overlay = document.createElement('div');
+                overlay.id = id;
+                overlay.className = 'mage2expert-webpush-optin-overlay';
+                overlay.setAttribute('role', 'dialog');
+                overlay.setAttribute('aria-modal', 'true');
+
+                const box = document.createElement('div');
+                box.className = 'mage2expert-webpush-optin-box';
+                const addText = (className, text, tag = 'div') => {
+                    const el = document.createElement(tag);
+                    el.className = className;
+                    el.textContent = text;
+                    box.appendChild(el);
+                    return el;
+                };
+                addText('mage2expert-webpush-optin-title', config.popupTitle ||
+                    '<?= $escaper->escapeJs(__('Enable Push Notifications?')) ?>');
+                addText('mage2expert-webpush-optin-message', config.popupMessage ||
+                    '<?= $escaper->escapeJs(__('Get notified about new offers and order updates.')) ?>');
+                const yes = addText(
+                    'mage2expert-webpush-optin-button mage2expert-webpush-optin-button_yes',
+                    config.allowButtonLabel || '<?= $escaper->escapeJs(__('Allow')) ?>',
+                    'button'
+                );
+                const no = addText(
+                    'mage2expert-webpush-optin-button mage2expert-webpush-optin-button_no',
+                    config.disallowButtonLabel || '<?= $escaper->escapeJs(__('Disallow')) ?>',
+                    'button'
+                );
+                yes.type = 'button';
+                yes.dataset.role = 'yes';
+                no.type = 'button';
+                no.dataset.role = 'no';
+
+                // Forced choice: no close icon, no click outside, no Escape.
+                overlay.appendChild(box);
+                document.body.appendChild(overlay);
+                yes.focus();
+
+                yes.addEventListener('click', () => {
+                    overlay.remove();
+                    Notification.requestPermission().then((permission) => {
+                        if (permission === 'granted') {
+                            registerAndSubscribe();
+                        } else {
+                            dismiss();
+                        }
+                    });
+                });
+                no.addEventListener('click', () => {
+                    overlay.remove();
+                    dismiss();
+                });
+            };
+
+            if (localStorage.getItem(SUBSCRIBED_KEY) === '1') {
+                // Agreed on an earlier visit: refresh the token silently.
+                if (Notification.permission === 'granted') {
+                    registerAndSubscribe();
+                }
+                return;
+            }
+
+            if (!dismissedRecently()) {
+                setTimeout(showModal, (config.promptDelay || 4) * 1000);
+            }
+        })();
+    </script>
+    <?php $hyvaCsp->registerInlineScript() ?>
+<?php endif; ?>

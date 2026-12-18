@@ -1,0 +1,56 @@
+/*
+ * Mage2Expert Web Push - Hyvä styles.
+ * Compiled from Mage2Expert_WebPush::css/source/_module.less.
+ */
+.mage2expert-webpush-hidden {
+  display: none;
+}
+.mage2expert-webpush-optin-overlay {
+  align-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  left: 0;
+  position: fixed;
+  top: 0;
+  width: 100%;
+  z-index: 99999;
+}
+.mage2expert-webpush-optin-box {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+  color: #333;
+  font-family: Arial, sans-serif;
+  max-width: 380px;
+  padding: 28px 32px;
+  text-align: center;
+  width: 90%;
+}
+.mage2expert-webpush-optin-title {
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+.mage2expert-webpush-optin-message {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+.mage2expert-webpush-optin-button {
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 8px 20px;
+}
+.mage2expert-webpush-optin-button_yes {
+  background: #eb5202;
+  color: #fff;
+  margin-right: 10px;
+}
+.mage2expert-webpush-optin-button_no {
+  background: #e3e3e3;
+  color: #333;
+}

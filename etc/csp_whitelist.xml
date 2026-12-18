@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Hosts used by the Firebase Cloud Messaging web SDK, for stores running Hyvä in strict CSP mode.
+ */
+-->
+<csp_whitelist xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Csp:etc/csp_whitelist.xsd">
+    <policies>
+        <policy id="script-src">
+            <values>
+                <value id="mage2expert-webpush-gstatic" type="host">https://www.gstatic.com</value>
+            </values>
+        </policy>
+        <policy id="connect-src">
+            <values>
+                <value id="mage2expert-webpush-fcm-registrations" type="host">https://fcmregistrations.googleapis.com</value>
+                <value id="mage2expert-webpush-firebase-installations" type="host">https://firebaseinstallations.googleapis.com</value>
+                <value id="mage2expert-webpush-gstatic" type="host">https://www.gstatic.com</value>
+            </values>
+        </policy>
+    </policies>
+</csp_whitelist>
